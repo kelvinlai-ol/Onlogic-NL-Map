@@ -1,0 +1,1329 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OnLogic Oosterhout - Computer & Electronics Hubs Map</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Leaflet CSS & JS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        #map { height: 100%; width: 100%; z-index: 1; }
+        .custom-scrollbar::-webkit-scrollbar { width: 5px; height: 5px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: #f1f5f9; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+        
+        /* Pulse Animation for OnLogic Anchor Marker */
+        @keyframes pulse-ring {
+            0% { transform: scale(0.35); opacity: 0.95; }
+            80%, 100% { transform: scale(2.0); opacity: 0; }
+        }
+        .onlogic-pulse {
+            position: relative;
+        }
+        .onlogic-pulse::before {
+            content: '';
+            position: absolute;
+            top: -12px;
+            left: -12px;
+            width: 48px;
+            height: 48px;
+            border-radius: 50%;
+            background-color: #f97316;
+            animation: pulse-ring 2s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+            z-index: -1;
+        }
+
+        /* External search pin animation */
+        @keyframes bounce-pin {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-8px); }
+        }
+        .external-search-pin {
+            animation: bounce-pin 1.5s infinite ease-in-out;
+        }
+
+        /* Leaflet popup styling override */
+        .leaflet-popup-content-wrapper {
+            border-radius: 14px;
+            padding: 4px;
+            box-shadow: 0 12px 28px -5px rgba(0, 0, 0, 0.15), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+        }
+        .leaflet-popup-tip {
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1);
+        }
+    </style>
+</head>
+<body class="bg-slate-100 text-slate-800 h-screen flex flex-col md:flex-row overflow-hidden">
+
+    <!-- Sidebar Panel -->
+    <div id="sidebar" class="w-full md:w-[420px] lg:w-[460px] bg-white h-1/2 md:h-full flex flex-col shadow-2xl z-20 border-r border-slate-200 transition-all duration-300">
+        
+        <!-- Sidebar Header -->
+        <div class="p-4 bg-slate-900 text-white border-b border-slate-800 flex items-center justify-between">
+            <div class="flex items-center space-x-3">
+                <div class="w-10 h-10 bg-gradient-to-tr from-orange-600 to-amber-500 rounded-xl flex items-center justify-center font-bold text-white shadow-lg shadow-orange-500/30">
+                    <i class="fa-solid fa-microchip text-xl"></i>
+                </div>
+                <div>
+                    <h1 class="font-bold text-base leading-tight">Oosterhout Tech Corridor Map</h1>
+                    <p class="text-xs text-slate-400">Computer Builders & Electronics Hubs (&lt; 1 hr drive)</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-1.5">
+                <button id="add-company-btn" title="Add Custom Company" class="p-2 bg-orange-600 hover:bg-orange-500 active:scale-95 rounded-xl text-white text-xs flex items-center transition shadow-sm font-semibold">
+                    <i class="fa-solid fa-plus mr-1"></i> Add
+                </button>
+                <button id="reset-view-btn" title="Reset View to OnLogic HQ" class="p-2 bg-slate-800 hover:bg-slate-700 active:scale-95 rounded-xl text-slate-300 text-xs flex items-center transition shadow-sm border border-slate-700">
+                    <i class="fa-solid fa-arrows-to-dot text-orange-400"></i>
+                </button>
+            </div>
+        </div>
+
+        <!-- OnLogic Primary Anchor Banner -->
+        <div class="p-3 bg-gradient-to-r from-orange-500/10 via-amber-500/5 to-transparent border-b border-orange-200/60">
+            <div id="onlogic-banner" class="p-3 bg-white rounded-xl border border-orange-200 shadow-sm hover:shadow-md transition cursor-pointer">
+                <div class="flex items-start justify-between">
+                    <div>
+                        <span class="inline-flex items-center gap-1 px-2 py-0.5 bg-orange-500 text-white text-[10px] font-bold uppercase tracking-wider rounded-md mb-1">
+                            <i class="fa-solid fa-star text-[9px]"></i> Primary Anchor
+                        </span>
+                        <h2 class="font-bold text-slate-900 text-sm flex items-center">
+                            OnLogic Europe B.V.
+                            <i class="fa-solid fa-circle-check text-orange-500 ml-1.5 text-xs"></i>
+                        </h2>
+                        <p class="text-xs text-slate-600 mt-0.5"><i class="fa-solid fa-location-dot text-orange-500 mr-1.5"></i>Karolusstraat 14, 4906 AM Oosterhout</p>
+                    </div>
+                    <div class="text-right">
+                        <span class="text-xs font-bold text-orange-600 bg-orange-50 px-2.5 py-1 rounded-lg border border-orange-200/50">0 Min</span>
+                    </div>
+                </div>
+                <p class="text-[11px] text-slate-500 mt-2 line-clamp-2">
+                    European headquarters for industrial PCs, fanless edge hardware, rugged systems, and embedded computing solutions.
+                </p>
+            </div>
+        </div>
+
+        <!-- Controls & Filters Container -->
+        <div class="p-3 bg-slate-50 border-b border-slate-200 space-y-2.5">
+            <!-- Search Bar with Live Geocoding Support -->
+            <div class="space-y-1">
+                <div class="relative flex items-center">
+                    <i class="fa-solid fa-magnifying-glass absolute left-3 text-slate-400 text-xs"></i>
+                    <input type="text" id="search-input" placeholder="Search company, hardware, or ANY city (e.g. Utrecht, ASML, Turnhout)..." 
+                        class="w-full pl-8 pr-20 py-2 text-xs bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-orange-500 text-slate-700 shadow-sm transition">
+                    <button id="global-search-btn" class="absolute right-1 px-2.5 py-1 bg-orange-600 hover:bg-orange-700 text-white text-[10px] font-bold rounded-lg transition active:scale-95 flex items-center gap-1 shadow-sm">
+                        <i class="fa-solid fa-globe"></i> Geocode
+                    </button>
+                </div>
+                <div id="search-status-bar" class="hidden text-[10px] text-slate-500 px-1 flex items-center justify-between">
+                    <span id="search-status-text">Searching map...</span>
+                    <button id="clear-external-pin-btn" class="text-orange-600 hover:underline hidden font-semibold">Clear Pin</button>
+                </div>
+            </div>
+
+            <!-- City & Town Selector Bar -->
+            <div class="space-y-1">
+                <div class="flex items-center justify-between">
+                    <span class="text-[10px] font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1">
+                        <i class="fa-solid fa-city text-orange-500"></i> Select City / Area Hub:
+                    </span>
+                    <button id="clear-city-btn" class="text-[10px] text-orange-600 hover:underline font-semibold hidden">
+                        Reset City
+                    </button>
+                </div>
+                <div class="flex items-center gap-1 overflow-x-auto pb-1 text-[11px] custom-scrollbar">
+                    <button class="city-filter-btn active whitespace-nowrap px-2.5 py-1 rounded-lg font-medium border transition bg-orange-600 text-white border-orange-600" data-city="all">
+                        All Cities
+                    </button>
+                    <button class="city-filter-btn whitespace-nowrap px-2.5 py-1 rounded-lg font-medium border transition bg-white text-slate-700 border-slate-300 hover:bg-slate-100" data-city="Oosterhout">
+                        📍 Oosterhout
+                    </button>
+                    <button class="city-filter-btn whitespace-nowrap px-2.5 py-1 rounded-lg font-medium border transition bg-white text-slate-700 border-slate-300 hover:bg-slate-100" data-city="Breda">
+                        🏙️ Breda
+                    </button>
+                    <button class="city-filter-btn whitespace-nowrap px-2.5 py-1 rounded-lg font-medium border transition bg-white text-slate-700 border-slate-300 hover:bg-slate-100" data-city="Eindhoven">
+                        ⚡ Eindhoven
+                    </button>
+                    <button class="city-filter-btn whitespace-nowrap px-2.5 py-1 rounded-lg font-medium border transition bg-white text-slate-700 border-slate-300 hover:bg-slate-100" data-city="Veldhoven">
+                        🔬 Veldhoven
+                    </button>
+                    <button class="city-filter-btn whitespace-nowrap px-2.5 py-1 rounded-lg font-medium border transition bg-white text-slate-700 border-slate-300 hover:bg-slate-100" data-city="Den Bosch">
+                        🏛️ Den Bosch
+                    </button>
+                    <button class="city-filter-btn whitespace-nowrap px-2.5 py-1 rounded-lg font-medium border transition bg-white text-slate-700 border-slate-300 hover:bg-slate-100" data-city="Tilburg">
+                        🏭 Tilburg
+                    </button>
+                    <button class="city-filter-btn whitespace-nowrap px-2.5 py-1 rounded-lg font-medium border transition bg-white text-slate-700 border-slate-300 hover:bg-slate-100" data-city="Rotterdam">
+                        🚢 Rotterdam
+                    </button>
+                    <button class="city-filter-btn whitespace-nowrap px-2.5 py-1 rounded-lg font-medium border transition bg-white text-slate-700 border-slate-300 hover:bg-slate-100" data-city="Dordrecht">
+                        🌊 Dordrecht
+                    </button>
+                    <button class="city-filter-btn whitespace-nowrap px-2.5 py-1 rounded-lg font-medium border transition bg-white text-slate-700 border-slate-300 hover:bg-slate-100" data-city="Utrecht">
+                        🏰 Utrecht
+                    </button>
+                    <button class="city-filter-btn whitespace-nowrap px-2.5 py-1 rounded-lg font-medium border transition bg-white text-slate-700 border-slate-300 hover:bg-slate-100" data-city="Waalwijk">
+                        👟 Waalwijk
+                    </button>
+                    <button class="city-filter-btn whitespace-nowrap px-2.5 py-1 rounded-lg font-medium border transition bg-white text-slate-700 border-slate-300 hover:bg-slate-100" data-city="Gorinchem">
+                        🏰 Gorinchem
+                    </button>
+                    <button class="city-filter-btn whitespace-nowrap px-2.5 py-1 rounded-lg font-medium border transition bg-white text-slate-700 border-slate-300 hover:bg-slate-100" data-city="Turnhout">
+                        🇧🇪 Turnhout
+                    </button>
+                    <button class="city-filter-btn whitespace-nowrap px-2.5 py-1 rounded-lg font-medium border transition bg-white text-slate-700 border-slate-300 hover:bg-slate-100" data-city="Gilze-Rijen">
+                        🛠️ Gilze-Rijen
+                    </button>
+                    <button class="city-filter-btn whitespace-nowrap px-2.5 py-1 rounded-lg font-medium border transition bg-white text-slate-700 border-slate-300 hover:bg-slate-100" data-city="Delft">
+                        🎓 Delft
+                    </button>
+                    <button class="city-filter-btn whitespace-nowrap px-2.5 py-1 rounded-lg font-medium border transition bg-white text-slate-700 border-slate-300 hover:bg-slate-100" data-city="Nijmegen">
+                        🌐 Nijmegen
+                    </button>
+                    <button class="city-filter-btn whitespace-nowrap px-2.5 py-1 rounded-lg font-medium border transition bg-white text-slate-700 border-slate-300 hover:bg-slate-100" data-city="Antwerp">
+                        🇧🇪 Antwerp
+                    </button>
+                </div>
+            </div>
+
+            <!-- Category Pills Filter -->
+            <div class="flex items-center gap-1 overflow-x-auto pb-1 text-[11px] custom-scrollbar">
+                <button class="cat-filter-btn active whitespace-nowrap px-2.5 py-1 rounded-lg font-medium border transition bg-slate-900 text-white border-slate-900" data-cat="all">
+                    All Sector Types
+                </button>
+                <button class="cat-filter-btn whitespace-nowrap px-2.5 py-1 rounded-lg font-medium border transition bg-white text-slate-700 border-slate-300 hover:bg-slate-100" data-cat="Computer & Systems Builder">
+                    💻 Computer Builders
+                </button>
+                <button class="cat-filter-btn whitespace-nowrap px-2.5 py-1 rounded-lg font-medium border transition bg-white text-slate-700 border-slate-300 hover:bg-slate-100" data-cat="Semiconductor & Microelectronics">
+                    ⚡ Semiconductors & Chips
+                </button>
+                <button class="cat-filter-btn whitespace-nowrap px-2.5 py-1 rounded-lg font-medium border transition bg-white text-slate-700 border-slate-300 hover:bg-slate-100" data-cat="Contract Electronics (EMS)">
+                    🔬 EMS & PCBA Assembly
+                </button>
+                <button class="cat-filter-btn whitespace-nowrap px-2.5 py-1 rounded-lg font-medium border transition bg-white text-slate-700 border-slate-300 hover:bg-slate-100" data-cat="Industrial Electronics & Sensors">
+                    🤖 Sensors & Controls
+                </button>
+            </div>
+
+            <!-- Distance Zone Toggles -->
+            <div class="flex items-center justify-between gap-1 text-[11px]">
+                <button class="zone-filter-btn active flex-1 py-1 px-2 rounded-lg font-medium border text-center transition bg-slate-800 text-white border-slate-800" data-zone="all">
+                    All Drives (&lt;1h)
+                </button>
+                <button class="zone-filter-btn flex-1 py-1 px-2 rounded-lg font-medium border text-center transition bg-white text-slate-700 border-slate-300 hover:bg-slate-100" data-zone="0-15">
+                    &lt;15 Min
+                </button>
+                <button class="zone-filter-btn flex-1 py-1 px-2 rounded-lg font-medium border text-center transition bg-white text-slate-700 border-slate-300 hover:bg-slate-100" data-zone="15-35">
+                    15–35 Min
+                </button>
+                <button class="zone-filter-btn flex-1 py-1 px-2 rounded-lg font-medium border text-center transition bg-white text-slate-700 border-slate-300 hover:bg-slate-100" data-zone="35-60">
+                    35–60 Min
+                </button>
+            </div>
+            
+            <div class="flex items-center justify-between text-xs text-slate-500 pt-0.5">
+                <label class="flex items-center cursor-pointer select-none">
+                    <input type="checkbox" id="toggle-rings" checked class="rounded text-orange-500 focus:ring-orange-400 mr-1.5 h-3.5 w-3.5">
+                    Show Radius Rings
+                </label>
+                <span id="results-count" class="font-semibold text-slate-700 bg-slate-200 px-2 py-0.5 rounded-full text-[11px]">Loading...</span>
+            </div>
+        </div>
+
+        <!-- Company List Scrollable Area -->
+        <div class="flex-1 overflow-y-auto custom-scrollbar p-3 space-y-2.5" id="company-list">
+            <!-- Dynamic elements populated by JS -->
+        </div>
+
+        <!-- Footer Info -->
+        <div class="p-2.5 bg-slate-50 border-t border-slate-200 text-[11px] text-slate-500 flex justify-between items-center">
+            <span><i class="fa-solid fa-car text-slate-400 mr-1"></i>Drive times calculated from Oosterhout</span>
+            <span id="cloud-status-indicator" class="font-medium text-emerald-600 flex items-center gap-1">
+                <i class="fa-solid fa-cloud text-xs"></i> Cloud Sync Active
+            </span>
+        </div>
+    </div>
+
+    <!-- Notification Toast for Save Success -->
+    <div id="save-toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-[3000] bg-slate-900 text-white text-xs px-4 py-3 rounded-xl shadow-2xl border border-slate-700 flex items-center gap-3 transition-all duration-300 transform translate-y-20 opacity-0 pointer-events-none max-w-md w-full">
+        <i class="fa-solid fa-cloud-arrow-up text-emerald-400 text-lg flex-shrink-0"></i>
+        <div class="flex-1">
+            <h4 id="toast-title" class="font-bold text-white">Company Saved to Cloud</h4>
+            <p id="toast-desc" class="text-[11px] text-slate-300 mt-0.5">Your company is now permanently saved in the cloud and available to all visitors!</p>
+        </div>
+        <button id="toast-close-btn" class="text-slate-400 hover:text-white font-bold text-xs p-1">
+            &times;
+        </button>
+    </div>
+
+    <!-- Modal: Add / Edit Company -->
+    <div id="add-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[2000] flex items-center justify-center p-4 hidden">
+        <div class="bg-white w-full max-w-md rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[90vh]">
+            <div class="p-4 bg-slate-900 text-white flex justify-between items-center">
+                <h3 class="font-bold text-sm flex items-center gap-2">
+                    <i class="fa-solid fa-building-circle-check text-orange-500"></i> Save Company to Cloud Map
+                </h3>
+                <button id="close-modal-btn" class="text-slate-400 hover:text-white text-lg font-bold">&times;</button>
+            </div>
+            <form id="add-company-form" class="p-4 space-y-3 overflow-y-auto custom-scrollbar text-xs">
+                <div>
+                    <label class="block font-semibold text-slate-700 mb-1">Company Name *</label>
+                    <input type="text" id="form-name" required placeholder="e.g. Acme Tech B.V." class="w-full p-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-orange-500 outline-none">
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                    <div>
+                        <label class="block font-semibold text-slate-700 mb-1">Category *</label>
+                        <select id="form-category" class="w-full p-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-orange-500 outline-none">
+                            <option value="Computer & Systems Builder">Computer Builders</option>
+                            <option value="Semiconductor & Microelectronics">Semiconductors & Chips</option>
+                            <option value="Contract Electronics (EMS)">EMS & PCBA Assembly</option>
+                            <option value="Industrial Electronics & Sensors">Sensors & Controls</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block font-semibold text-slate-700 mb-1">City / Town *</label>
+                        <input type="text" id="form-city" required placeholder="e.g. Breda" class="w-full p-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-orange-500 outline-none">
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                    <div>
+                        <label class="block font-semibold text-slate-700 mb-1">Latitude</label>
+                        <input type="number" step="any" id="form-lat" required class="w-full p-2 border border-slate-300 rounded-lg bg-slate-50">
+                    </div>
+                    <div>
+                        <label class="block font-semibold text-slate-700 mb-1">Longitude</label>
+                        <input type="number" step="any" id="form-lng" required class="w-full p-2 border border-slate-300 rounded-lg bg-slate-50">
+                    </div>
+                </div>
+                <div>
+                    <label class="block font-semibold text-slate-700 mb-1">Products / Capabilities (comma separated)</label>
+                    <input type="text" id="form-products" placeholder="e.g. Fanless IPCs, PCBA, Edge AI" class="w-full p-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-orange-500 outline-none">
+                </div>
+                <div>
+                    <label class="block font-semibold text-slate-700 mb-1">Description</label>
+                    <textarea id="form-desc" rows="2" placeholder="Brief summary of company operations..." class="w-full p-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-orange-500 outline-none"></textarea>
+                </div>
+                <div class="pt-2 flex justify-end gap-2">
+                    <button type="button" id="cancel-modal-btn" class="px-3 py-1.5 bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold rounded-lg">Cancel</button>
+                    <button type="submit" id="save-submit-btn" class="px-4 py-1.5 bg-orange-600 hover:bg-orange-700 text-white font-bold rounded-lg shadow flex items-center gap-1.5">
+                        <i class="fa-solid fa-cloud-arrow-up"></i> Save to Cloud
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Map Container -->
+    <div class="flex-1 relative h-1/2 md:h-full">
+        <div id="map"></div>
+
+        <!-- Sidebar Toggle Button -->
+        <button id="toggle-sidebar-btn" title="Toggle Sidebar View" 
+            class="absolute top-4 left-14 z-[1000] bg-white hover:bg-slate-100 text-slate-800 px-3 py-1.5 rounded-xl shadow-lg border border-slate-200 transition active:scale-95 flex items-center justify-center font-medium text-xs gap-1.5">
+            <i id="toggle-icon" class="fa-solid fa-angles-left text-orange-500"></i>
+            <span id="toggle-text" class="hidden sm:inline">Hide Sidebar</span>
+        </button>
+
+        <!-- Map Layer Switcher -->
+        <div class="absolute top-4 right-4 z-[1000] bg-white/90 backdrop-blur-md p-1.5 rounded-xl shadow-lg border border-slate-200 flex flex-col gap-1 text-xs">
+            <button id="tile-voyager" class="tile-btn active px-3 py-1.5 rounded-lg text-left font-medium bg-slate-800 text-white transition">
+                <i class="fa-solid fa-map text-xs mr-1"></i> Standard Map
+            </button>
+            <button id="tile-dark" class="tile-btn px-3 py-1.5 rounded-lg text-left font-medium hover:bg-slate-100 text-slate-700 transition">
+                <i class="fa-solid fa-moon text-xs mr-1"></i> Dark Mode
+            </button>
+            <button id="tile-satellite" class="tile-btn px-3 py-1.5 rounded-lg text-left font-medium hover:bg-slate-100 text-slate-700 transition">
+                <i class="fa-solid fa-earth-americas text-xs mr-1"></i> Satellite
+            </button>
+        </div>
+
+        <!-- Map Legend Overlay -->
+        <div class="absolute bottom-6 right-4 z-[1000] bg-white/90 backdrop-blur-md p-3 rounded-xl shadow-lg border border-slate-200 text-xs hidden sm:block max-w-xs">
+            <h4 class="font-bold text-slate-800 mb-1.5 border-b pb-1 flex items-center justify-between">
+                <span>Sector Legend</span>
+                <i class="fa-solid fa-layer-group text-slate-400"></i>
+            </h4>
+            <div class="space-y-1.5">
+                <div class="flex items-center space-x-2">
+                    <span class="w-3 h-3 rounded-full bg-orange-500 inline-block shadow-sm"></span>
+                    <span class="text-slate-700 font-medium">OnLogic HQ (Oosterhout)</span>
+                </div>
+                <div class="flex items-center space-x-2">
+                    <span class="w-3 h-3 rounded-full bg-amber-500 inline-block shadow-sm"></span>
+                    <span class="text-slate-700">Computer & IPC Systems</span>
+                </div>
+                <div class="flex items-center space-x-2">
+                    <span class="w-3 h-3 rounded-full bg-blue-600 inline-block shadow-sm"></span>
+                    <span class="text-slate-700">Semiconductors & Chips</span>
+                </div>
+                <div class="flex items-center space-x-2">
+                    <span class="w-3 h-3 rounded-full bg-emerald-600 inline-block shadow-sm"></span>
+                    <span class="text-slate-700">Contract Electronics (EMS/PCBA)</span>
+                </div>
+                <div class="flex items-center space-x-2">
+                    <span class="w-3 h-3 rounded-full bg-purple-600 inline-block shadow-sm"></span>
+                    <span class="text-slate-700">Industrial Automation & Sensors</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, collection, doc, addDoc, deleteDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Firebase / Cloud Sync Configuration
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'onlogic-oosterhout-tech-map';
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : {
+            apiKey: "AIzaSyDRuukU_GFH2ZvzTtvMCzAP-MHJOYLb1YM",
+            authDomain: "onlogic-nl-map.firebaseapp.com",
+            projectId: "onlogic-nl-map",
+            storageBucket: "onlogic-nl-map.firebasestorage.app",
+            messagingSenderId: "536340845159",
+            appId: "1:536340845159:web:1bdf970bf08e053cdbbac2"
+        };
+
+        let app, db, auth, currentUser = null;
+        
+        try {
+            app = initializeApp(firebaseConfig);
+            db = getFirestore(app);
+            auth = getAuth(app);
+        } catch(e) {
+            console.warn("Firebase initialization skipped (demo mode):", e);
+        }
+
+        const defaultCompaniesData = [
+            {
+                id: 'onlogic-hq',
+                name: 'OnLogic Europe B.V.',
+                category: 'Computer & Systems Builder',
+                city: 'Oosterhout',
+                address: 'Karolusstraat 14, 4906 AM Oosterhout',
+                time: '0 Min',
+                zone: '0-15',
+                color: '#f97316',
+                coords: [51.6508, 4.8582],
+                products: ['Industrial PCs', 'Fanless Edge Hardware', 'Rugged Systems', 'Embedded Servers'],
+                description: 'European headquarters for OnLogic. Specialized in custom industrial computers, fanless PCs, and edge computing hardware.',
+                icon: 'fa-microchip',
+                isHQ: true
+            },
+            {
+                id: 'advantech-breda',
+                name: 'Advantech Europe B.V.',
+                category: 'Computer & Systems Builder',
+                city: 'Breda',
+                address: 'Science Park Breda / Park Plaza',
+                time: '12–15 Min',
+                zone: '0-15',
+                color: '#f59e0b',
+                coords: [51.5815, 4.7930],
+                products: ['Industrial PCs', 'Panel PCs', 'Embedded Boards', 'IoT Gateways'],
+                description: 'Major global competitor and provider of industrial automation computers, embedded boards, and edge intelligence hardware.',
+                icon: 'fa-desktop'
+            },
+            {
+                id: 'arcobel-embedded',
+                name: 'Arcobel Embedded Solutions',
+                category: 'Computer & Systems Builder',
+                city: 'Heesch / Den Bosch',
+                address: 'Cereslaan 2, 5384 VT Heesch',
+                time: '30–35 Min',
+                zone: '15-35',
+                color: '#f59e0b',
+                coords: [51.7335, 5.5302],
+                products: ['Custom Industrial PCs', 'Rugged Box PCs', 'GPU AI Edge Systems', 'Rackmount Servers'],
+                description: 'Benelux computer system integrator specializing in customized industrial PCs, fanless box computers, and embedded server racks.',
+                icon: 'fa-server'
+            },
+            {
+                id: 'aopen-europe',
+                name: 'AOPEN Europe',
+                category: 'Computer & Systems Builder',
+                city: 'Rosmalen (Den Bosch)',
+                address: 'Stadskantoor Rosmalen',
+                time: '30–35 Min',
+                zone: '15-35',
+                color: '#f59e0b',
+                coords: [51.7118, 5.3620],
+                products: ['Commercial Mini PCs', 'Digital Signage Players', 'All-In-One Touch PCs'],
+                description: 'Global manufacturer of compact commercial mini-PCs, rugged digital signage controllers, and interactive panel PCs.',
+                icon: 'fa-display'
+            },
+            {
+                id: 'prodrive-tech',
+                name: 'Prodrive Technologies',
+                category: 'Computer & Systems Builder',
+                city: 'Son en Breugel (Eindhoven)',
+                address: 'Science Park Eindhoven 5501',
+                time: '35–40 Min',
+                zone: '35-60',
+                color: '#f59e0b',
+                coords: [51.5036, 5.4852],
+                products: ['Rack Servers', 'Custom Motherboards', 'Embedded IPCs', 'High-Power Electronics'],
+                description: 'Major high-tech company designing and building custom x86/ARM rack servers, industrial computers, embedded controls, and cameras.',
+                icon: 'fa-hard-drive'
+            },
+            {
+                id: 'koning-hartman',
+                name: 'Koning & Hartman (VINCI Energies)',
+                category: 'Computer & Systems Builder',
+                city: 'Delft / Randstad',
+                address: 'Elektronicaweg, Delft',
+                time: '45–50 Min',
+                zone: '35-60',
+                color: '#f59e0b',
+                coords: [52.0080, 4.3620],
+                products: ['19" Rackmount Industrial PCs', 'Intel Embedded Systems', 'Windows IoT IPCs'],
+                description: 'Premier Benelux distributor and integrator for customized industrial computers, fanless box PCs, and Windows IoT systems.',
+                icon: 'fa-computer'
+            },
+            {
+                id: 'alcom-electronics',
+                name: 'Alcom Electronics',
+                category: 'Computer & Systems Builder',
+                city: 'Capelle a/d IJssel (Rotterdam)',
+                address: 'Rivium 1e straat 52',
+                time: '35–40 Min',
+                zone: '35-60',
+                color: '#f59e0b',
+                coords: [51.9120, 4.5420],
+                products: ['Modular Embedded Computers', 'GPU Edge AI Boxes', 'Stainless Panel PCs'],
+                description: 'Technical integrator offering customized embedded systems, GPU edge computers, and ATEX-certified industrial box PCs.',
+                icon: 'fa-box'
+            },
+            {
+                id: 'asml-veldhoven',
+                name: 'ASML Headquarters',
+                category: 'Semiconductor & Microelectronics',
+                city: 'Veldhoven (Brainport)',
+                address: 'De Run 6501, Veldhoven',
+                time: '35–45 Min',
+                zone: '35-60',
+                color: '#2563eb',
+                coords: [51.4082, 5.4181],
+                products: ['EUV Lithography Systems', 'DUV Semiconductor Scanners', 'Metrology Equipment'],
+                description: 'Global chip tech giant producing high-precision photolithography systems essential for semiconductor chip manufacturing.',
+                icon: 'fa-circle-nodes'
+            },
+            {
+                id: 'nxp-eindhoven',
+                name: 'NXP Semiconductors HQ',
+                category: 'Semiconductor & Microelectronics',
+                city: 'Eindhoven',
+                address: 'High Tech Campus 60',
+                time: '35–45 Min',
+                zone: '35-60',
+                color: '#2563eb',
+                coords: [51.4116, 5.4578],
+                products: ['Automotive Silicon', 'i.MX Microprocessors', 'Secure IoT Microcontrollers'],
+                description: 'Major international chip manufacturer designing processors, microcontrollers, and wireless connectivity silicon for automotive & IoT.',
+                icon: 'fa-microchip'
+            },
+            {
+                id: 'nexperia-nijmegen',
+                name: 'Nexperia Semiconductor Fab',
+                category: 'Semiconductor & Microelectronics',
+                city: 'Nijmegen',
+                address: 'Gerstweg 2, Nijmegen',
+                time: '55–60 Min',
+                zone: '35-60',
+                color: '#2563eb',
+                coords: [51.8210, 5.8320],
+                products: ['Discrete Semiconductors', 'Logic ICs', 'Power MOSFETs'],
+                description: 'Mass-volume semiconductor manufacturer producing essential silicon components, diodes, and logic ICs.',
+                icon: 'fa-plug-circle-bolt'
+            },
+            {
+                id: 'neways-electronics',
+                name: 'Neways Electronics (PCBA)',
+                category: 'Contract Electronics (EMS)',
+                city: 'Gilze-Rijen',
+                address: 'Gilze / Rijen Industrial Zone',
+                time: '12–15 Min',
+                zone: '0-15',
+                color: '#059669',
+                coords: [51.5917, 4.9194],
+                products: ['PCBA Assembly', 'SMT Surface Mount', 'Box-Build Systems', 'Cable Assemblies'],
+                description: 'Premier Electronic Manufacturing Services (EMS) supplier producing custom PCBA circuit boards and electronic micro-modules.',
+                icon: 'fa-layer-group'
+            },
+            {
+                id: 'vdl-etg',
+                name: 'VDL ETG (Extreme Technology)',
+                category: 'Contract Electronics (EMS)',
+                city: 'Eindhoven',
+                address: 'Industrial Park Eindhoven',
+                time: '35–40 Min',
+                zone: '35-60',
+                color: '#059669',
+                coords: [51.4280, 5.4450],
+                products: ['Mechatronics Modules', 'Semiconductor Equipment Build', 'High-Tech Cabinets'],
+                description: 'Tier-1 contract manufacturing integrator building complex mechatronic modules and electronics cabinets.',
+                icon: 'fa-gears'
+            },
+            {
+                id: 'omron-denbosch',
+                name: 'Omron Industrial Automation',
+                category: 'Industrial Electronics & Sensors',
+                city: "'s-Hertogenbosch (Den Bosch)",
+                address: 'Zaltbommel / Den Bosch',
+                time: '30–35 Min',
+                zone: '15-35',
+                color: '#9333ea',
+                coords: [51.6978, 5.3037],
+                products: ['Industrial Controllers', 'Machine Vision Electronics', 'PLCs', 'Safety Relays'],
+                description: 'Global leader in industrial automation controllers, vision sensor hardware, and factory power electronics.',
+                icon: 'fa-eye'
+            },
+            {
+                id: 'faulhaber-breda',
+                name: 'FAULHABER Benelux',
+                category: 'Industrial Electronics & Sensors',
+                city: 'Breda',
+                address: 'Minervum 7452, Breda',
+                time: '12–15 Min',
+                zone: '0-15',
+                color: '#9333ea',
+                coords: [51.5866, 4.7759],
+                products: ['Micro-Drive Electronics', 'Motion Controllers', 'Optical Encoders'],
+                description: 'Manufacturer of miniaturized motor drive electronics, precision motion controllers, and optical sensor modules.',
+                icon: 'fa-arrows-spin'
+            }
+        ];
+
+        let customCompanies = [];
+        let companiesData = [...defaultCompaniesData];
+
+        const cityCoordinates = {
+            'oosterhout': { name: 'Oosterhout', coords: [51.6508, 4.8582], zoom: 13, desc: 'Home of OnLogic Europe HQ' },
+            'breda': { name: 'Breda', coords: [51.5866, 4.7759], zoom: 13, desc: 'Major tech & commercial center (~12 min drive)' },
+            'eindhoven': { name: 'Eindhoven', coords: [51.4416, 5.4697], zoom: 12, desc: 'Brainport High Tech Campus (~35-40 min drive)' },
+            'veldhoven': { name: 'Veldhoven', coords: [51.4082, 5.4181], zoom: 13, desc: 'ASML World Headquarters (~40 min drive)' },
+            'den bosch': { name: "'s-Hertogenbosch (Den Bosch)", coords: [51.6978, 5.3037], zoom: 13, desc: 'Provincial Capital (~30 min drive)' },
+            'tilburg': { name: 'Tilburg', coords: [51.5555, 5.0913], zoom: 13, desc: 'Industrial & Optical Sensors hub (~20 min drive)' },
+            'rotterdam': { name: 'Rotterdam', coords: [51.9244, 4.4777], zoom: 12, desc: 'Port City & Industrial Solutions (~40 min drive)' },
+            'dordrecht': { name: 'Dordrecht', coords: [51.8100, 4.7200], zoom: 12, desc: 'South Holland tech corridor (~25 min drive)' },
+            'utrecht': { name: 'Utrecht', coords: [52.0907, 5.1214], zoom: 12, desc: 'Central logistics & tech hub (~50 min drive)' },
+            'waalwijk': { name: 'Waalwijk', coords: [51.6853, 5.0694], zoom: 13, desc: 'North Brabant logistics hub (~18 min drive)' },
+            'gorinchem': { name: 'Gorinchem', coords: [51.8306, 4.9733], zoom: 13, desc: 'Fortified river port town (~25 min drive)' },
+            'turnhout': { name: 'Turnhout', coords: [51.3225, 4.9447], zoom: 13, desc: 'Belgian border technology hub (~35 min drive)' },
+            'nijmegen': { name: 'Nijmegen', coords: [51.8228, 5.8340], zoom: 12, desc: 'Novio Tech Campus (~55 min drive)' },
+            'delft': { name: 'Delft', coords: [52.0080, 4.3620], zoom: 13, desc: 'High-Tech & Engineering hub (~45 min drive)' },
+            'gilze-rijen': { name: 'Gilze-Rijen', coords: [51.5917, 4.9194], zoom: 13, desc: 'Electronics & PCBA manufacturing (~12 min drive)' },
+            'antwerp': { name: 'Antwerp', coords: [51.2194, 4.4025], zoom: 12, desc: 'Flanders Microelectronics (~50 min drive)' }
+        };
+
+        let map;
+        let markersLayer = L.layerGroup();
+        let circlesLayer = L.layerGroup();
+        let cityHighlightLayer = L.layerGroup();
+        let externalSearchLayer = L.layerGroup();
+        let currentTileLayer;
+
+        const tileLayers = {
+            voyager: L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+                attribution: '&copy; OpenStreetMap contributors &copy; CARTO',
+                maxZoom: 19
+            }),
+            dark: L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+                attribution: '&copy; OpenStreetMap contributors &copy; CARTO',
+                maxZoom: 19
+            }),
+            satellite: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+                attribution: 'Tiles &copy; Esri',
+                maxZoom: 18
+            })
+        };
+
+        async function setupCloudSync() {
+            if (!auth || !db) return;
+
+            try {
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    const cred = await signInWithCustomToken(auth, __initial_auth_token);
+                    currentUser = cred.user;
+                } else {
+                    const cred = await signInAnonymously(auth);
+                    currentUser = cred.user;
+                }
+
+                if (currentUser) {
+                    const colPath = collection(db, 'artifacts', appId, 'public', 'data', 'customCompanies');
+                    onSnapshot(colPath, (snapshot) => {
+                        customCompanies = snapshot.docs.map(doc => ({
+                            id: doc.id,
+                            docId: doc.id,
+                            ...doc.data(),
+                            isCustom: true
+                        }));
+                        companiesData = [...defaultCompaniesData, ...customCompanies];
+                        applyFilters();
+                    }, (error) => {
+                        console.error("Cloud sync snapshot error:", error);
+                    });
+                }
+            } catch(err) {
+                console.warn("Cloud auth/sync setup notice:", err);
+            }
+        }
+
+        function initMap() {
+            map = L.map('map', {
+                center: [51.5800, 5.0500],
+                zoom: 10,
+                zoomControl: false
+            });
+
+            L.control.zoom({ position: 'topleft' }).addTo(map);
+
+            currentTileLayer = tileLayers.voyager;
+            currentTileLayer.addTo(map);
+
+            markersLayer.addTo(map);
+            circlesLayer.addTo(map);
+            cityHighlightLayer.addTo(map);
+            externalSearchLayer.addTo(map);
+
+            drawIsochroneRings();
+            renderCompanyMarkers(companiesData);
+            renderSidebarList(companiesData);
+        }
+
+        function drawIsochroneRings() {
+            circlesLayer.clearLayers();
+            const hqCoords = [51.6508, 4.8582];
+
+            const circle15 = L.circle(hqCoords, {
+                color: '#f97316',
+                fillColor: '#f97316',
+                fillOpacity: 0.05,
+                weight: 1.5,
+                dashArray: '6, 6',
+                radius: 14000
+            }).bindTooltip("~15 Min Drive Radius", { permanent: false, direction: 'top' });
+
+            const circle35 = L.circle(hqCoords, {
+                color: '#f59e0b',
+                fillColor: '#f59e0b',
+                fillOpacity: 0.04,
+                weight: 1.5,
+                dashArray: '6, 6',
+                radius: 35000
+            }).bindTooltip("~35 Min Drive Radius", { permanent: false, direction: 'top' });
+
+            const circle60 = L.circle(hqCoords, {
+                color: '#2563eb',
+                fillColor: '#2563eb',
+                fillOpacity: 0.02,
+                weight: 1.5,
+                dashArray: '6, 6',
+                radius: 65000
+            }).bindTooltip("~60 Min Drive Radius", { permanent: false, direction: 'top' });
+
+            circlesLayer.addLayer(circle15);
+            circlesLayer.addLayer(circle35);
+            circlesLayer.addLayer(circle60);
+        }
+
+        function createCompanyIcon(company) {
+            if (company.isHQ) {
+                return L.divIcon({
+                    className: 'onlogic-pulse',
+                    html: `
+                        <div style="background-color: #f97316; width: 28px; height: 28px; border-radius: 50%; display: flex; align-items: center; justify-content: center; border: 3px solid white; box-shadow: 0 4px 12px rgba(249,115,22,0.6);">
+                            <i class="fa-solid fa-microchip text-white" style="font-size: 12px;"></i>
+                        </div>
+                    `,
+                    iconSize: [28, 28],
+                    iconAnchor: [14, 14]
+                });
+            }
+
+            return L.divIcon({
+                className: 'custom-company-pin',
+                html: `
+                    <div style="background-color: ${company.color}; width: 24px; height: 24px; border-radius: 50%; display: flex; align-items: center; justify-content: center; border: 2.5px solid white; box-shadow: 0 3px 8px rgba(0,0,0,0.25);">
+                        <i class="fa-solid ${company.icon || 'fa-building'} text-white" style="font-size: 10px;"></i>
+                    </div>
+                `,
+                iconSize: [24, 24],
+                iconAnchor: [12, 12]
+            });
+        }
+
+        function renderCompanyMarkers(data) {
+            markersLayer.clearLayers();
+
+            data.forEach(comp => {
+                const marker = L.marker(comp.coords, {
+                    icon: createCompanyIcon(comp),
+                    title: comp.name
+                });
+
+                const productBadges = (comp.products || []).map(p => 
+                    `<span class="inline-block bg-slate-100 text-slate-700 text-[10px] px-2 py-0.5 rounded-md font-medium border border-slate-200 mr-1 mb-1">${p}</span>`
+                ).join('');
+
+                const popupContent = `
+                    <div class="p-2 max-w-xs">
+                        <div class="flex items-start justify-between border-b pb-2 mb-2">
+                            <div>
+                                <span class="text-[10px] font-bold uppercase tracking-wide text-slate-400 block">${comp.city} • ${comp.category}</span>
+                                <h3 class="font-bold text-slate-900 text-sm flex items-center mt-0.5">
+                                    ${comp.name}
+                                    ${comp.isHQ ? '<i class="fa-solid fa-circle-check text-orange-500 ml-1"></i>' : ''}
+                                </h3>
+                            </div>
+                            <span class="text-xs font-bold px-2 py-0.5 rounded-md ${comp.isHQ ? 'bg-orange-500 text-white' : 'bg-slate-800 text-white'}">
+                                ${comp.time}
+                            </span>
+                        </div>
+                        <p class="text-xs text-slate-600 mb-2 leading-relaxed">${comp.description || ''}</p>
+                        <div class="mt-2 pt-2 border-t border-slate-100">
+                            <span class="text-[10px] font-bold text-slate-500 block mb-1">Key Offerings & Technologies:</span>
+                            <div class="flex flex-wrap">${productBadges}</div>
+                        </div>
+                        <div class="mt-3 pt-2 text-right">
+                            <a href="https://www.google.com/maps/dir/Karolusstraat+14,+4906+AM+Oosterhout/${encodeURIComponent(comp.name + ' ' + comp.city)}" 
+                               target="_blank" rel="noopener noreferrer" 
+                               class="inline-flex items-center text-[11px] font-semibold text-orange-600 hover:text-orange-700">
+                                Get Directions from HQ <i class="fa-solid fa-arrow-right-long ml-1"></i>
+                            </a>
+                        </div>
+                    </div>
+                `;
+
+                marker.bindPopup(popupContent);
+                comp._marker = marker;
+                markersLayer.addLayer(marker);
+            });
+        }
+
+        function renderSidebarList(data) {
+            const container = document.getElementById('company-list');
+            const countElem = document.getElementById('results-count');
+            container.innerHTML = '';
+            countElem.textContent = `${data.length} Compan${data.length === 1 ? 'y' : 'ies'}`;
+
+            if (data.length === 0) {
+                const term = document.getElementById('search-input').value.trim();
+                container.innerHTML = `
+                    <div class="text-center py-8 text-slate-400 px-3">
+                        <i class="fa-solid fa-earth-europe text-3xl mb-2 text-orange-400"></i>
+                        <p class="text-xs font-medium text-slate-700">No local list companies matched.</p>
+                        <p class="text-[11px] mt-1 text-slate-500 mb-3">Want to search <b>"${term}"</b> on the global map?</p>
+                        <button id="trigger-global-search-btn" class="px-3 py-1.5 bg-orange-600 hover:bg-orange-700 text-white font-bold text-xs rounded-xl shadow transition active:scale-95 inline-flex items-center gap-1.5">
+                            <i class="fa-solid fa-globe"></i> Search Global Geocoder
+                        </button>
+                    </div>
+                `;
+                const btn = document.getElementById('trigger-global-search-btn');
+                if (btn) btn.addEventListener('click', triggerGlobalGeocode);
+                return;
+            }
+
+            data.forEach(comp => {
+                const card = document.createElement('div');
+                card.className = `p-3 rounded-xl border transition cursor-pointer hover:shadow-md relative ${
+                    comp.isHQ 
+                        ? 'bg-orange-50/70 border-orange-200 hover:border-orange-300' 
+                        : comp.isCustom
+                        ? 'bg-amber-50/60 border-amber-300 hover:border-amber-400'
+                        : 'bg-white border-slate-200 hover:border-slate-300'
+                }`;
+
+                const productTags = (comp.products || []).slice(0, 3).map(p => 
+                    `<span class="inline-block bg-slate-100 text-slate-600 text-[10px] px-1.5 py-0.5 rounded font-medium border border-slate-200 mr-1 mt-1">${p}</span>`
+                ).join('');
+
+                card.innerHTML = `
+                    <div class="flex items-start justify-between">
+                        <div class="flex items-center space-x-2">
+                            <span class="w-2.5 h-2.5 rounded-full flex-shrink-0" style="background-color: ${comp.color};"></span>
+                            <div>
+                                <h3 class="font-bold text-slate-900 text-xs flex items-center gap-1">
+                                    ${comp.name}
+                                    ${comp.isCustom ? '<span class="text-[9px] bg-amber-500 text-white px-1.5 rounded font-semibold"><i class="fa-solid fa-cloud text-[8px] mr-0.5"></i> Cloud</span>' : ''}
+                                </h3>
+                                <span class="text-[10px] text-slate-500 font-medium">${comp.city} • ${comp.category}</span>
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-1">
+                            <span class="text-[10px] font-bold px-2 py-0.5 rounded ${
+                                comp.isHQ ? 'bg-orange-500 text-white' : 'bg-slate-100 text-slate-700'
+                            }">
+                                ${comp.time}
+                            </span>
+                            ${comp.isCustom ? `<button class="delete-custom-btn text-slate-400 hover:text-red-600 p-1 transition" data-id="${comp.docId || comp.id}" title="Remove Company"><i class="fa-solid fa-trash-can text-xs"></i></button>` : ''}
+                        </div>
+                    </div>
+                    <p class="text-[11px] text-slate-500 mt-1.5 line-clamp-2">${comp.description || ''}</p>
+                    <div class="flex flex-wrap items-center mt-1">
+                        ${productTags}
+                        ${(comp.products || []).length > 3 ? `<span class="text-[10px] text-slate-400 mt-1">+${comp.products.length - 3} more</span>` : ''}
+                    </div>
+                `;
+
+                card.addEventListener('click', (e) => {
+                    if (e.target.closest('.delete-custom-btn')) {
+                        e.stopPropagation();
+                        deleteCustomCompany(comp.docId || comp.id);
+                        return;
+                    }
+                    map.flyTo(comp.coords, 13, { duration: 1.2 });
+                    setTimeout(() => {
+                        if (comp._marker) comp._marker.openPopup();
+                    }, 1200);
+                });
+
+                container.appendChild(card);
+            });
+        }
+
+        function calculateDistanceKm(lat1, lon1, lat2, lon2) {
+            const R = 6371;
+            const dLat = (lat2 - lat1) * Math.PI / 180;
+            const dLon = (lon2 - lon1) * Math.PI / 180;
+            const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+                      Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+                      Math.sin(dLon / 2) * Math.sin(dLon / 2);
+            const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+            return Math.round(R * c);
+        }
+
+        async function geocodeExternalLocation(query) {
+            const statusBox = document.getElementById('search-status-bar');
+            const statusText = document.getElementById('search-status-text');
+            const clearPinBtn = document.getElementById('clear-external-pin-btn');
+
+            if (!query || query.trim().length === 0) return;
+
+            statusBox.classList.remove('hidden');
+            statusText.textContent = `Geocoding "${query}"...`;
+
+            try {
+                const searchUrl = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}&limit=1`;
+                const response = await fetch(searchUrl, {
+                    headers: { 'Accept-Language': 'en' }
+                });
+                const results = await response.json();
+
+                if (results && results.length > 0) {
+                    const place = results[0];
+                    const lat = parseFloat(place.lat);
+                    const lon = parseFloat(place.lon);
+
+                    const distKm = calculateDistanceKm(51.6508, 4.8582, lat, lon);
+                    const approxMinDrive = Math.round((distKm / 70) * 60);
+                    const cityGuess = place.display_name.split(',')[1]?.trim() || place.display_name.split(',')[0];
+                    const locName = place.display_name.split(',')[0];
+
+                    externalSearchLayer.clearLayers();
+
+                    const extIcon = L.divIcon({
+                        className: 'external-search-pin',
+                        html: `
+                            <div style="background-color: #dc2626; width: 30px; height: 30px; border-radius: 50%; display: flex; align-items: center; justify-content: center; border: 3px solid white; box-shadow: 0 4px 14px rgba(220,38,38,0.6);">
+                                <i class="fa-solid fa-location-crosshairs text-white" style="font-size: 13px;"></i>
+                            </div>
+                        `,
+                        iconSize: [30, 30],
+                        iconAnchor: [15, 15]
+                    });
+
+                    const marker = L.marker([lat, lon], { icon: extIcon });
+                    
+                    const popupContainer = document.createElement('div');
+                    popupContainer.className = "p-2 max-w-xs";
+                    popupContainer.innerHTML = `
+                        <span class="text-[10px] font-bold text-red-600 uppercase tracking-wide">Searched Location</span>
+                        <h3 class="font-bold text-slate-900 text-sm mt-0.5">${locName}</h3>
+                        <p class="text-[11px] text-slate-500 mt-1 line-clamp-2">${place.display_name}</p>
+                        <div class="mt-2 pt-2 border-t border-slate-100 flex items-center justify-between text-xs">
+                            <span class="font-semibold text-slate-700"><i class="fa-solid fa-route text-orange-500 mr-1"></i>~${distKm} km from HQ</span>
+                            <span class="font-bold bg-slate-100 px-2 py-0.5 rounded text-slate-800">~${approxMinDrive} min drive</span>
+                        </div>
+                        <div class="mt-3 pt-2 border-t border-slate-100 flex items-center justify-between gap-1">
+                            <button id="save-geo-btn" class="px-2.5 py-1 bg-orange-600 hover:bg-orange-700 text-white font-bold text-[10px] rounded-lg shadow active:scale-95 flex items-center gap-1">
+                                <i class="fa-solid fa-cloud-arrow-up"></i> Save to Cloud
+                            </button>
+                            <a href="https://www.google.com/maps/dir/Karolusstraat+14,+4906+AM+Oosterhout/${lat},${lon}" 
+                               target="_blank" rel="noopener noreferrer" 
+                               class="text-[10px] font-semibold text-orange-600 hover:underline">
+                               Directions <i class="fa-solid fa-arrow-right-long ml-0.5"></i>
+                            </a>
+                        </div>
+                    `;
+
+                    marker.bindPopup(popupContainer);
+                    externalSearchLayer.addLayer(marker);
+                    map.flyTo([lat, lon], 12, { duration: 1.2 });
+                    
+                    setTimeout(() => {
+                        marker.openPopup();
+                        const saveBtn = popupContainer.querySelector('#save-geo-btn');
+                        if (saveBtn) {
+                            saveBtn.addEventListener('click', () => {
+                                openAddModalWithData(locName, cityGuess, lat, lon);
+                            });
+                        }
+                    }, 1200);
+
+                    statusText.textContent = `Found: ${locName} (~${distKm}km from HQ)`;
+                    clearPinBtn.classList.remove('hidden');
+                } else {
+                    statusText.textContent = `No global map results found for "${query}".`;
+                    clearPinBtn.classList.add('hidden');
+                }
+            } catch (err) {
+                console.error("Geocoding failed:", err);
+                statusText.textContent = `Geocoding request failed. Check connection.`;
+            }
+        }
+
+        function triggerGlobalGeocode() {
+            const val = document.getElementById('search-input').value.trim();
+            if (val) geocodeExternalLocation(val);
+        }
+
+        function openAddModalWithData(name, city, lat, lng) {
+            document.getElementById('form-name').value = name;
+            document.getElementById('form-city').value = city;
+            document.getElementById('form-lat').value = lat;
+            document.getElementById('form-lng').value = lng;
+            document.getElementById('form-products').value = '';
+            document.getElementById('form-desc').value = '';
+            document.getElementById('add-modal').classList.remove('hidden');
+        }
+
+        async function deleteCustomCompany(docId) {
+            if (!db || !currentUser) {
+                customCompanies = customCompanies.filter(c => (c.docId !== docId && c.id !== docId));
+                companiesData = [...defaultCompaniesData, ...customCompanies];
+                applyFilters();
+                return;
+            }
+
+            try {
+                const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'customCompanies', docId);
+                await deleteDoc(docRef);
+                showToast("Company Removed", "Company was successfully removed from the cloud database.");
+            } catch(e) {
+                console.error("Cloud deletion failed:", e);
+            }
+        }
+
+        function showToast(title, message) {
+            const toast = document.getElementById('save-toast');
+            document.getElementById('toast-title').textContent = title;
+            document.getElementById('toast-desc').innerHTML = message;
+
+            toast.classList.remove('translate-y-20', 'opacity-0', 'pointer-events-none');
+            setTimeout(() => {
+                toast.classList.add('translate-y-20', 'opacity-0', 'pointer-events-none');
+            }, 5000);
+        }
+
+        function applyFilters() {
+            const term = document.getElementById('search-input').value.toLowerCase().trim();
+            const activeCategory = document.querySelector('.cat-filter-btn.active')?.dataset.cat || 'all';
+            const activeZone = document.querySelector('.zone-filter-btn.active')?.dataset.zone || 'all';
+            const activeCity = document.querySelector('.city-filter-btn.active')?.dataset.city || 'all';
+            filterData(term, activeCategory, activeZone, activeCity);
+        }
+
+        function filterData(searchTerm, category, zone, city) {
+            const filtered = companiesData.filter(comp => {
+                const matchesSearch = comp.name.toLowerCase().includes(searchTerm) ||
+                                     comp.city.toLowerCase().includes(searchTerm) ||
+                                     comp.category.toLowerCase().includes(searchTerm) ||
+                                     (comp.description && comp.description.toLowerCase().includes(searchTerm)) ||
+                                     (comp.products && comp.products.some(p => p.toLowerCase().includes(searchTerm)));
+                
+                const matchesCategory = category === 'all' || comp.category === category;
+                const matchesZone = zone === 'all' || comp.zone === zone;
+
+                let matchesCity = true;
+                if (city !== 'all') {
+                    const cLow = city.toLowerCase();
+                    matchesCity = comp.city.toLowerCase().includes(cLow) || cLow.includes(comp.city.toLowerCase());
+                }
+
+                return matchesSearch && matchesCategory && matchesZone && matchesCity;
+            });
+
+            renderCompanyMarkers(filtered);
+            renderSidebarList(filtered);
+        }
+
+        function setupEventListeners() {
+            const searchInput = document.getElementById('search-input');
+            const globalSearchBtn = document.getElementById('global-search-btn');
+            const clearExternalPinBtn = document.getElementById('clear-external-pin-btn');
+            const clearCityBtn = document.getElementById('clear-city-btn');
+
+            searchInput.addEventListener('input', (e) => {
+                const term = e.target.value.toLowerCase().trim();
+                applyFilters();
+
+                if (term.length >= 2) {
+                    highlightAndZoomToCity(term, false);
+                } else if (term.length === 0) {
+                    cityHighlightLayer.clearLayers();
+                }
+            });
+
+            searchInput.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') triggerGlobalGeocode();
+            });
+
+            globalSearchBtn.addEventListener('click', triggerGlobalGeocode);
+
+            clearExternalPinBtn.addEventListener('click', () => {
+                externalSearchLayer.clearLayers();
+                document.getElementById('search-status-bar').classList.add('hidden');
+                clearExternalPinBtn.classList.add('hidden');
+            });
+
+            const addModal = document.getElementById('add-modal');
+
+            document.getElementById('add-company-btn').addEventListener('click', () => {
+                const center = map.getCenter();
+                document.getElementById('form-name').value = '';
+                document.getElementById('form-city').value = 'Oosterhout Area';
+                document.getElementById('form-lat').value = center.lat.toFixed(4);
+                document.getElementById('form-lng').value = center.lng.toFixed(4);
+                addModal.classList.remove('hidden');
+            });
+
+            document.getElementById('close-modal-btn').addEventListener('click', () => addModal.classList.add('hidden'));
+            document.getElementById('cancel-modal-btn').addEventListener('click', () => addModal.classList.add('hidden'));
+            document.getElementById('toast-close-btn').addEventListener('click', () => {
+                document.getElementById('save-toast').classList.add('translate-y-20', 'opacity-0', 'pointer-events-none');
+            });
+
+            // Submit company to cloud
+            document.getElementById('add-company-form').addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const lat = parseFloat(document.getElementById('form-lat').value);
+                const lng = parseFloat(document.getElementById('form-lng').value);
+                const distKm = calculateDistanceKm(51.6508, 4.8582, lat, lng);
+                const timeMin = Math.round((distKm / 70) * 60);
+
+                let zone = '35-60';
+                if (timeMin <= 15) zone = '0-15';
+                else if (timeMin <= 35) zone = '15-35';
+
+                const catColors = {
+                    'Computer & Systems Builder': '#f59e0b',
+                    'Semiconductor & Microelectronics': '#2563eb',
+                    'Contract Electronics (EMS)': '#059669',
+                    'Industrial Electronics & Sensors': '#9333ea'
+                };
+
+                const category = document.getElementById('form-category').value;
+                const productsInput = document.getElementById('form-products').value;
+                const products = productsInput ? productsInput.split(',').map(s => s.trim()) : ['Hardware'];
+
+                const newComp = {
+                    name: document.getElementById('form-name').value.trim(),
+                    category: category,
+                    city: document.getElementById('form-city').value.trim(),
+                    address: `${document.getElementById('form-city').value.trim()}, NL/BE`,
+                    time: `~${timeMin} Min`,
+                    zone: zone,
+                    color: catColors[category] || '#f97316',
+                    coords: [lat, lng],
+                    products: products,
+                    description: document.getElementById('form-desc').value.trim() || 'Custom added company.',
+                    icon: category.includes('Computer') ? 'fa-desktop' : category.includes('Semiconductor') ? 'fa-microchip' : category.includes('EMS') ? 'fa-layer-group' : 'fa-bolt',
+                    isCustom: true
+                };
+
+                if (db && currentUser) {
+                    try {
+                        const colRef = collection(db, 'artifacts', appId, 'public', 'data', 'customCompanies');
+                        await addDoc(colRef, newComp);
+                        showToast(`Saved "${newComp.name}"`, `Company saved to the cloud! It is now permanently available across all site refreshes.`);
+                    } catch(err) {
+                        console.error("Error saving to cloud:", err);
+                    }
+                } else {
+                    customCompanies.push({ id: 'temp-' + Date.now(), ...newComp });
+                    companiesData = [...defaultCompaniesData, ...customCompanies];
+                    applyFilters();
+                }
+
+                addModal.classList.add('hidden');
+                externalSearchLayer.clearLayers();
+                map.flyTo([lat, lng], 13, { duration: 1.2 });
+            });
+
+            // City Filter Buttons
+            const cityBtns = document.querySelectorAll('.city-filter-btn');
+            cityBtns.forEach(btn => {
+                btn.addEventListener('click', () => {
+                    cityBtns.forEach(b => {
+                        b.classList.remove('active', 'bg-orange-600', 'text-white', 'border-orange-600');
+                        b.classList.add('bg-white', 'text-slate-700', 'border-slate-300');
+                    });
+                    btn.classList.add('active', 'bg-orange-600', 'text-white', 'border-orange-600');
+                    btn.classList.remove('bg-white', 'text-slate-700', 'border-slate-300');
+
+                    const selectedCity = btn.dataset.city;
+                    if (selectedCity !== 'all') {
+                        clearCityBtn.classList.remove('hidden');
+                        highlightAndZoomToCity(selectedCity, true);
+                    } else {
+                        clearCityBtn.classList.add('hidden');
+                        cityHighlightLayer.clearLayers();
+                        zoomToOnLogic();
+                    }
+
+                    applyFilters();
+                });
+            });
+
+            clearCityBtn.addEventListener('click', () => {
+                document.querySelector('.city-filter-btn[data-city="all"]').click();
+            });
+
+            const catBtns = document.querySelectorAll('.cat-filter-btn');
+            catBtns.forEach(btn => {
+                btn.addEventListener('click', () => {
+                    catBtns.forEach(b => {
+                        b.classList.remove('active', 'bg-slate-900', 'text-white', 'border-slate-900');
+                        b.classList.add('bg-white', 'text-slate-700', 'border-slate-300');
+                    });
+                    btn.classList.add('active', 'bg-slate-900', 'text-white', 'border-slate-900');
+
+                    applyFilters();
+                });
+            });
+
+            const zoneBtns = document.querySelectorAll('.zone-filter-btn');
+            zoneBtns.forEach(btn => {
+                btn.addEventListener('click', () => {
+                    zoneBtns.forEach(b => {
+                        b.classList.remove('active', 'bg-slate-800', 'text-white', 'border-slate-800');
+                        b.classList.add('bg-white', 'text-slate-700', 'border-slate-300');
+                    });
+                    btn.classList.add('active', 'bg-slate-800', 'text-white', 'border-slate-800');
+
+                    applyFilters();
+                });
+            });
+
+            document.getElementById('toggle-rings').addEventListener('change', (e) => {
+                if (e.target.checked) map.addLayer(circlesLayer);
+                else map.removeLayer(circlesLayer);
+            });
+
+            document.getElementById('reset-view-btn').addEventListener('click', zoomToOnLogic);
+            document.getElementById('onlogic-banner').addEventListener('click', zoomToOnLogic);
+            document.getElementById('toggle-sidebar-btn').addEventListener('click', toggleSidebar);
+
+            document.getElementById('tile-voyager').addEventListener('click', () => switchTile('voyager'));
+            document.getElementById('tile-dark').addEventListener('click', () => switchTile('dark'));
+            document.getElementById('tile-satellite').addEventListener('click', () => switchTile('satellite'));
+        }
+
+        function highlightAndZoomToCity(cityNameOrKey, doFly = true) {
+            cityHighlightLayer.clearLayers();
+
+            const key = cityNameOrKey.toLowerCase();
+            const cityObj = cityCoordinates[key] || Object.values(cityCoordinates).find(c => c.name.toLowerCase().includes(key));
+
+            if (cityObj) {
+                const cityMarker = L.circleMarker(cityObj.coords, {
+                    radius: 18,
+                    color: '#ea580c',
+                    fillColor: '#f97316',
+                    fillOpacity: 0.35,
+                    weight: 3
+                }).bindPopup(`
+                    <div class="p-2 text-center">
+                        <span class="text-[10px] font-bold text-orange-600 uppercase tracking-wide">Regional Hub</span>
+                        <h4 class="font-bold text-slate-900 text-sm mt-0.5">${cityObj.name}</h4>
+                        <p class="text-xs text-slate-600 mt-1">${cityObj.desc}</p>
+                    </div>
+                `, { autoClose: false });
+
+                cityHighlightLayer.addLayer(cityMarker);
+
+                if (doFly && map) {
+                    map.flyTo(cityObj.coords, cityObj.zoom || 13, { duration: 1.2 });
+                    setTimeout(() => cityMarker.openPopup(), 1200);
+                }
+            } else if (doFly) {
+                geocodeExternalLocation(cityNameOrKey);
+            }
+        }
+
+        function switchTile(tileType) {
+            const btns = document.querySelectorAll('.tile-btn');
+            btns.forEach(b => {
+                b.classList.remove('bg-slate-800', 'text-white');
+                b.classList.add('hover:bg-slate-100', 'text-slate-700');
+            });
+
+            document.getElementById(`tile-${tileType}`).classList.add('bg-slate-800', 'text-white');
+
+            if (currentTileLayer) map.removeLayer(currentTileLayer);
+            currentTileLayer = tileLayers[tileType];
+            map.addLayer(currentTileLayer);
+        }
+
+        function zoomToOnLogic() {
+            if (map) {
+                map.flyTo([51.6508, 4.8582], 13, { duration: 1.2 });
+                const onlogic = companiesData.find(c => c.isHQ);
+                if (onlogic && onlogic._marker) {
+                    setTimeout(() => onlogic._marker.openPopup(), 1200);
+                }
+            }
+        }
+
+        function toggleSidebar() {
+            const sidebar = document.getElementById('sidebar');
+            const toggleIcon = document.getElementById('toggle-icon');
+            const toggleText = document.getElementById('toggle-text');
+
+            if (sidebar.classList.contains('hidden')) {
+                sidebar.classList.remove('hidden');
+                toggleIcon.className = 'fa-solid fa-angles-left text-orange-500';
+                toggleText.textContent = 'Hide Sidebar';
+            } else {
+                sidebar.classList.add('hidden');
+                toggleIcon.className = 'fa-solid fa-angles-right text-orange-500';
+                toggleText.textContent = 'Show Sidebar';
+            }
+
+            setTimeout(() => {
+                if (map) map.invalidateSize();
+            }, 300);
+        }
+
+        window.onload = async function() {
+            initMap();
+            setupEventListeners();
+            await setupCloudSync();
+        };
+    </script>
+</body>
+</html>
